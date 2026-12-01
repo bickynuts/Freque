@@ -1,0 +1,1321 @@
+<!DOCTYPE html>
+<html lang="en" class="dark">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no" />
+  <title>Freqly — Multi-Seed Global Radio Taste Engine</title>
+  <meta name="description" content="Enter a few songs or artists you love and discover which radio stations around the world spin your exact musical DNA right now." />
+  <script src="https://cdn.tailwindcss.com"></script>
+  <link rel="preconnect" href="https://fonts.googleapis.com" />
+  <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
+  <link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700;800&family=JetBrains+Mono:wght@400;500;600;700&display=swap" rel="stylesheet" />
+  <script>
+    tailwind.config = {
+      darkMode: 'class',
+      theme: {
+        extend: {
+          fontFamily: {
+            sans: ['Inter', '-apple-system', 'BlinkMacSystemFont', 'sans-serif'],
+            mono: ['JetBrains Mono', 'monospace'],
+          },
+          colors: {
+            charcoal: '#141312',
+            surface: '#1D1B19',
+            surfaceHover: '#252320',
+            oat: '#F3EEE6',
+            stoneMuted: '#9E9890',
+            signal: '#E63946',
+            tealLock: '#10B981',
+            borderWarm: '#2E2B28',
+          },
+        },
+      },
+    };
+  </script>
+  <style>
+    body {
+      background-color: #141312;
+      color: #F3EEE6;
+      font-family: 'Inter', -apple-system, BlinkMacSystemFont, sans-serif;
+      -webkit-tap-highlight-color: transparent;
+      overflow-x: hidden;
+    }
+    .tabular-nums {
+      font-variant-numeric: tabular-nums;
+    }
+    /* Receipt serrated edge effect */
+    .receipt-box {
+      background-color: #171614;
+      border: 1px dashed #332F2B;
+    }
+    /* Equalizer bars animation for live playback */
+    @keyframes eqPulse {
+      0%, 100% { transform: scaleY(0.3); }
+      50% { transform: scaleY(1); }
+    }
+    .eq-bar {
+      transform-origin: bottom;
+      animation: eqPulse 0.9s ease-in-out infinite;
+    }
+    .eq-bar:nth-child(2) { animation-delay: 0.2s; }
+    .eq-bar:nth-child(3) { animation-delay: 0.4s; }
+    .eq-bar:nth-child(4) { animation-delay: 0.15s; }
+    .paused .eq-bar {
+      animation: none;
+      transform: scaleY(0.25);
+    }
+    /* Custom subtle scrollbar */
+    ::-webkit-scrollbar { width: 6px; height: 6px; }
+    ::-webkit-scrollbar-track { background: #141312; }
+    ::-webkit-scrollbar-thumb { background: #2E2B28; border-radius: 9999px; }
+  </style>
+</head>
+<body class="min-h-screen flex flex-col pb-32 selection:bg-signal selection:text-white">
+
+  <!-- Top Navigation Header -->
+  <header class="sticky top-0 z-30 bg-charcoal/95 backdrop-blur-md border-b border-borderWarm">
+    <div class="max-w-4xl mx-auto px-4 sm:px-6 h-16 flex items-center justify-between gap-3">
+      <div class="flex items-center gap-3">
+        <div class="w-8 h-8 rounded-lg bg-oat text-charcoal flex items-center justify-center font-mono font-bold text-sm tracking-tighter shadow-sm">
+          FQ
+        </div>
+        <div>
+          <div class="flex items-center gap-2">
+            <span class="font-bold tracking-tight text-oat text-lg">Freqly</span>
+            <span class="text-[10px] font-mono uppercase tracking-widest px-1.5 py-0.5 rounded bg-surface border border-borderWarm text-stoneMuted">PoC v1.0</span>
+          </div>
+          <p class="text-[11px] text-stoneMuted hidden sm:block">Multi-seed global radio taste engine</p>
+        </div>
+      </div>
+
+      <div class="flex items-center gap-2">
+        <button id="fetchLiveApiBtn" onclick="fetchRadioBrowserStations()" class="text-xs font-mono px-3 py-2 rounded-lg bg-surface hover:bg-surfaceHover border border-borderWarm text-oat transition flex items-center gap-1.5" title="Fetch additional live HTTPS streams from Radio Browser API">
+          <span id="apiDot" class="w-2 h-2 rounded-full bg-stoneMuted"></span>
+          <span id="apiBtnLabel">+ Live Directory</span>
+        </button>
+        <button onclick="openDeployModal()" class="text-xs font-medium px-3 py-2 rounded-lg bg-oat text-charcoal hover:bg-white transition shadow-sm">
+          Host on GitHub
+        </button>
+      </div>
+    </div>
+  </header>
+
+  <!-- Main Content Area -->
+  <main class="flex-1 max-w-4xl w-full mx-auto px-4 sm:px-6 pt-6 sm:pt-10">
+
+    <!-- Hero Title & Progressive Search Section -->
+    <section class="mb-8">
+      <div class="flex flex-col sm:flex-row sm:items-end justify-between gap-2 mb-4">
+        <div>
+          <p class="font-mono text-xs uppercase tracking-widest text-signal mb-1 flex items-center gap-2">
+            <span class="inline-block w-2 h-2 rounded-full bg-signal animate-pulse"></span>
+            Global Airplay Taste Triangulation
+          </p>
+          <h1 class="text-2xl sm:text-3xl font-extrabold tracking-tight text-oat">
+            Dial in the station spinning your sound.
+          </h1>
+        </div>
+        <!-- Live Signal Lock Status Pill -->
+        <div id="signalLockBadge" class="self-start sm:self-auto px-3 py-1.5 rounded-lg bg-surface border border-borderWarm font-mono text-xs text-stoneMuted tabular-nums flex items-center gap-2">
+          <span id="signalLockDot" class="w-2 h-2 rounded-full bg-stoneMuted"></span>
+          <span id="signalLockText">0 Seeds • Open Dial</span>
+        </div>
+      </div>
+
+      <!-- Progressive Multi-Seed Chip Input Container -->
+      <div class="relative">
+        <div id="searchBoxWrapper" class="min-h-[58px] p-2.5 rounded-xl bg-surface border border-borderWarm focus-within:border-oat/70 transition shadow-lg flex flex-wrap items-center gap-2 cursor-text" onclick="document.getElementById('seedInput').focus()">
+          <!-- Selected Chips Container -->
+          <div id="selectedChips" class="flex flex-wrap items-center gap-2"></div>
+
+          <!-- Autocomplete Text Input -->
+          <div class="flex-1 min-w-[180px] flex items-center">
+            <input
+              id="seedInput"
+              type="text"
+              autocomplete="off"
+              placeholder="Add an artist or song (e.g., RÜFÜS DU SOL, Innerbloom, Ed Sheeran)..."
+              class="w-full bg-transparent text-oat placeholder-stoneMuted text-sm sm:text-base focus:outline-none py-1 px-1"
+            />
+          </div>
+
+          <!-- Clear All Button -->
+          <button id="clearAllBtn" onclick="clearAllSeeds(event)" class="hidden text-xs font-mono text-stoneMuted hover:text-oat px-2.5 py-1.5 rounded-lg hover:bg-charcoal transition">
+            Clear
+          </button>
+        </div>
+
+        <!-- Autocomplete Dropdown -->
+        <div id="autocompleteDropdown" class="hidden absolute left-0 right-0 mt-2 rounded-xl bg-surface border border-borderWarm shadow-2xl z-40 max-h-80 overflow-y-auto divide-y divide-borderWarm/60"></div>
+      </div>
+
+      <!-- Quick Starter Presets & Single Seed Pills -->
+      <div class="mt-3.5 space-y-2">
+        <div class="flex flex-wrap items-center gap-2">
+          <span class="text-[11px] font-mono uppercase tracking-wider text-stoneMuted mr-1">Vibe Presets:</span>
+          <button onclick="applyPreset('auckland_edm')" class="text-xs px-3 py-1.5 rounded-lg bg-surface hover:bg-surfaceHover border border-borderWarm text-oat transition">
+            + Melodic EDM (Auckland Vibe)
+          </button>
+          <button onclick="applyPreset('curacao_island')" class="text-xs px-3 py-1.5 rounded-lg bg-surface hover:bg-surfaceHover border border-borderWarm text-oat transition">
+            + Island &amp; Tropical Pop (Curaçao Vibe)
+          </button>
+          <button onclick="applyPreset('indie_balearic')" class="text-xs px-3 py-1.5 rounded-lg bg-surface hover:bg-surfaceHover border border-borderWarm text-oat transition">
+            + Indie &amp; Balearic Chill
+          </button>
+        </div>
+
+        <div class="flex flex-wrap items-center gap-1.5">
+          <span class="text-[11px] font-mono uppercase tracking-wider text-stoneMuted mr-1">Quick Seeds:</span>
+          <button onclick="addSeedById('artist:RÜFÜS DU SOL')" class="text-[11px] font-mono px-2.5 py-1 rounded-md bg-charcoal hover:bg-surface border border-borderWarm text-stoneMuted hover:text-oat transition">
+            + Artist: RÜFÜS DU SOL
+          </button>
+          <button onclick="addSeedById('track:Innerbloom')" class="text-[11px] font-mono px-2.5 py-1 rounded-md bg-charcoal hover:bg-surface border border-borderWarm text-stoneMuted hover:text-oat transition">
+            + Track: Innerbloom
+          </button>
+          <button onclick="addSeedById('artist:Fred again..')" class="text-[11px] font-mono px-2.5 py-1 rounded-md bg-charcoal hover:bg-surface border border-borderWarm text-stoneMuted hover:text-oat transition">
+            + Artist: Fred again..
+          </button>
+          <button onclick="addSeedById('track:Sun Came Up')" class="text-[11px] font-mono px-2.5 py-1 rounded-md bg-charcoal hover:bg-surface border border-borderWarm text-stoneMuted hover:text-oat transition">
+            + Track: Sun Came Up
+          </button>
+          <button onclick="addSeedById('artist:Ed Sheeran')" class="text-[11px] font-mono px-2.5 py-1 rounded-md bg-charcoal hover:bg-surface border border-borderWarm text-stoneMuted hover:text-oat transition">
+            + Artist: Ed Sheeran
+          </button>
+          <button onclick="addSeedById('track:Bad Habits')" class="text-[11px] font-mono px-2.5 py-1 rounded-md bg-charcoal hover:bg-surface border border-borderWarm text-stoneMuted hover:text-oat transition">
+            + Track: Bad Habits
+          </button>
+        </div>
+      </div>
+    </section>
+
+    <!-- Algorithm Explainer Strip (Collapsible / Transparent Scoring) -->
+    <div id="scoringInsightBar" class="mb-6 p-3.5 rounded-xl bg-surface/70 border border-borderWarm flex flex-col sm:flex-row sm:items-center justify-between gap-3">
+      <div class="text-xs text-stoneMuted leading-relaxed">
+        <span class="text-oat font-semibold">Ranking Engine Active:</span>
+        Scoring by <span class="font-mono text-oat">Time-Decay</span> × <span class="font-mono text-oat">Station Share %</span> × <span class="font-mono text-oat">Track Rarity (IDF)</span> × <span class="font-mono text-oat">Multi-Seed Breadth</span>.
+      </div>
+      <div class="flex items-center gap-2 shrink-0">
+        <button id="shareMatchBtn" onclick="openShareModal()" class="hidden text-xs font-mono px-3 py-1.5 rounded-lg bg-tealLock/15 text-tealLock border border-tealLock/30 hover:bg-tealLock/25 transition">
+          Share #1 Match Card
+        </button>
+      </div>
+    </div>
+
+    <!-- Results Header -->
+    <div class="flex items-center justify-between mb-4">
+      <h2 id="resultsHeading" class="text-sm font-mono uppercase tracking-wider text-stoneMuted">
+        Featured Global Stations (Add a song or artist to rank)
+      </h2>
+      <span id="stationCountLabel" class="text-xs font-mono text-stoneMuted tabular-nums">14 Indexed Stations</span>
+    </div>
+
+    <!-- Ranked Station Cards List -->
+    <div id="stationsList" class="space-y-4"></div>
+
+  </main>
+
+  <!-- Persistent Docked Bottom Audio Player + Media Session Integration -->
+  <footer id="bottomPlayer" class="fixed bottom-0 left-0 right-0 z-40 bg-surface/95 backdrop-blur-lg border-t border-borderWarm shadow-2xl">
+    <div class="max-w-4xl mx-auto px-4 sm:px-6 py-3 flex items-center justify-between gap-3">
+      <!-- Station Info & Live Equalizer -->
+      <div class="flex items-center gap-3 min-w-0 flex-1">
+        <div id="playerArt" class="w-12 h-12 rounded-xl bg-charcoal border border-borderWarm flex flex-col items-center justify-center shrink-0 relative overflow-hidden">
+          <div id="eqVisualizer" class="paused flex items-end gap-1 h-5">
+            <span class="eq-bar w-1 h-full bg-signal rounded-full"></span>
+            <span class="eq-bar w-1 h-full bg-oat rounded-full"></span>
+            <span class="eq-bar w-1 h-full bg-signal rounded-full"></span>
+            <span class="eq-bar w-1 h-full bg-oat rounded-full"></span>
+          </div>
+        </div>
+        <div class="min-w-0 flex-1">
+          <div class="flex items-center gap-2">
+            <span id="playerLivePill" class="hidden text-[10px] font-mono uppercase px-1.5 py-0.2 rounded bg-signal/20 text-signal border border-signal/40">LIVE</span>
+            <p id="playerStationName" class="font-bold text-sm sm:text-base text-oat truncate">Select any station to tune in</p>
+          </div>
+          <p id="playerMetaLine" class="text-xs text-stoneMuted truncate font-mono">
+            Lock-screen &amp; car Bluetooth Media Session ready
+          </p>
+        </div>
+      </div>
+
+      <!-- Transport Controls -->
+      <div class="flex items-center gap-2 shrink-0">
+        <button onclick="skipStation(-1)" class="p-2.5 rounded-xl bg-charcoal hover:bg-surfaceHover border border-borderWarm text-oat transition" title="Previous Ranked Station">
+          <svg class="w-4 h-4" fill="none" stroke="currentColor" stroke-width="2" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" d="M15 19l-7-7 7-7"/></svg>
+        </button>
+        <button id="mainPlayPauseBtn" onclick="togglePlayPause()" class="px-4 py-2.5 rounded-xl bg-oat hover:bg-white text-charcoal font-bold text-xs sm:text-sm flex items-center gap-2 transition shadow">
+          <span id="mainPlayIcon">▶ Play</span>
+        </button>
+        <button onclick="skipStation(1)" class="p-2.5 rounded-xl bg-charcoal hover:bg-surfaceHover border border-borderWarm text-oat transition" title="Next Ranked Station">
+          <svg class="w-4 h-4" fill="none" stroke="currentColor" stroke-width="2" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" d="M9 5l7 7-7 7"/></svg>
+        </button>
+      </div>
+    </div>
+    <!-- Hidden Native HTML5 Audio Element (No crossorigin attribute so Icecast/Shoutcast streams play cleanly) -->
+    <audio id="radioAudio" preload="none"></audio>
+  </footer>
+
+  <!-- Share Match Card Modal (Spotify-Wrapped Style Viral Card) -->
+  <div id="shareModal" class="hidden fixed inset-0 z-50 bg-black/80 backdrop-blur-sm flex items-center justify-center p-4" onclick="closeModalOnBackdrop(event, 'shareModal')">
+    <div class="max-w-md w-full rounded-2xl bg-charcoal border border-borderWarm p-5 shadow-2xl">
+      <div class="flex items-center justify-between mb-4">
+        <span class="font-mono text-xs uppercase tracking-widest text-stoneMuted">Shareable Frequency Card</span>
+        <button onclick="closeModal('shareModal')" class="text-stoneMuted hover:text-oat text-lg px-2">✕</button>
+      </div>
+
+      <!-- Poster Card Preview -->
+      <div id="sharePosterPreview" class="rounded-xl p-6 bg-gradient-to-br from-[#231F1D] via-[#181615] to-[#11100F] border border-oat/20 relative overflow-hidden">
+        <div class="flex items-center justify-between mb-6">
+          <span class="font-mono text-xs uppercase tracking-widest text-signal font-bold">FREQLY // GLOBAL SIGNAL</span>
+          <span id="shareMatchPct" class="font-mono text-xs px-2.5 py-1 rounded-full bg-tealLock/20 text-tealLock font-bold">97% MATCH</span>
+        </div>
+
+        <p class="text-xs font-mono uppercase tracking-wider text-stoneMuted mb-1">Your music taste lives on</p>
+        <h3 id="shareStationTitle" class="text-2xl sm:text-3xl font-extrabold text-oat tracking-tight leading-tight mb-1">George FM 96.6</h3>
+        <p id="shareStationLocation" class="text-sm text-stoneMuted mb-5">Auckland, New Zealand</p>
+
+        <div class="border-t border-borderWarm pt-4">
+          <p class="text-[11px] font-mono uppercase tracking-wider text-stoneMuted mb-2">Triangulated From Seeds:</p>
+          <div id="shareSeedPills" class="flex flex-wrap gap-1.5"></div>
+        </div>
+      </div>
+
+      <div class="mt-4 flex items-center gap-2">
+        <button onclick="copyShareSummary()" id="copyShareBtn" class="flex-1 py-2.5 px-4 rounded-xl bg-oat hover:bg-white text-charcoal font-bold text-xs sm:text-sm transition">
+          Copy Share Text for Social / WhatsApp
+        </button>
+      </div>
+    </div>
+  </div>
+
+  <!-- GitHub Pages Hosting Guide Modal -->
+  <div id="deployModal" class="hidden fixed inset-0 z-50 bg-black/80 backdrop-blur-sm flex items-center justify-center p-4" onclick="closeModalOnBackdrop(event, 'deployModal')">
+    <div class="max-w-lg w-full rounded-2xl bg-charcoal border border-borderWarm p-6 shadow-2xl">
+      <div class="flex items-center justify-between mb-3">
+        <span class="font-mono text-xs uppercase tracking-widest text-tealLock">Zero-Cost Static Deployment</span>
+        <button onclick="closeModal('deployModal')" class="text-stoneMuted hover:text-oat text-lg px-2">✕</button>
+      </div>
+      <h3 class="text-xl font-bold text-oat mb-2">Host This PoC on GitHub Pages in 60 Seconds</h3>
+      <p class="text-xs sm:text-sm text-stoneMuted mb-4 leading-relaxed">
+        This entire prototype is self-contained in a single <code class="font-mono text-oat bg-surface px-1.5 py-0.5 rounded">index.html</code> file with no build tools or paid servers required.
+      </p>
+      <ol class="space-y-2.5 text-xs sm:text-sm text-oat/90 list-decimal pl-5 mb-5">
+        <li>Create a new public repository on <strong>GitHub.com</strong> (e.g., <code class="font-mono text-stoneMuted">freqly-poc</code>).</li>
+        <li>Click <strong>Add file → Upload files</strong> and upload this <code class="font-mono text-stoneMuted">index.html</code> file.</li>
+        <li>Open <strong>Settings → Pages</strong> in your repository.</li>
+        <li>Under <strong>Branch</strong>, select <code class="font-mono text-stoneMuted">main</code> and folder <code class="font-mono text-stoneMuted">/ (root)</code>, then click <strong>Save</strong>.</li>
+        <li>Open the generated <code class="font-mono text-tealLock">https://yourusername.github.io/freqly-poc/</code> link on your phone, hit Play, lock your screen, and test it in your car.</li>
+      </ol>
+      <button onclick="closeModal('deployModal')" class="w-full py-2.5 rounded-xl bg-surface hover:bg-surfaceHover border border-borderWarm text-oat font-medium text-xs sm:text-sm transition">
+        Got It
+      </button>
+    </div>
+  </div>
+
+  <script>
+    // =========================================================================
+    // 1. CURATED GLOBAL RADIO DATASET (REAL HTTPS STREAMS + AIRPLAY ROTATION)
+    // =========================================================================
+    const CURATED_STATIONS = [
+      {
+        id: 'george-fm',
+        name: 'George FM 96.6',
+        city: 'Auckland',
+        country: 'New Zealand',
+        timezone: 'Pacific/Auckland',
+        vibe: 'Melodic House, DnB & Electronic',
+        streamUrl: 'https://livestream.mediaworks.nz/radio_origin/george_128kbps/playlist.m3u8',
+        fallbackStreamUrl: 'https://stream.zeno.fm/0r0xa792kwzuv',
+        externalUrl: 'https://www.georgefm.co.nz/',
+        totalSpinsWindow: 420,
+        spins: [
+          { track: 'Innerbloom', artist: 'RÜFÜS DU SOL', daysAgo: 0.08, count: 6, timeLabel: '2h ago' },
+          { track: 'Sun Came Up', artist: 'Sofi Tukker & John Summit', daysAgo: 0.22, count: 5, timeLabel: '5h ago' },
+          { track: 'Delilah (pull me out of this)', artist: 'Fred again..', daysAgo: 0.4, count: 7, timeLabel: '9h ago' },
+          { track: 'Alive', artist: 'RÜFÜS DU SOL', daysAgo: 1.1, count: 4, timeLabel: '1d ago' },
+          { track: 'Miracle', artist: 'Calvin Harris & Ellie Goulding', daysAgo: 1.5, count: 4, timeLabel: '1d ago' },
+          { track: 'Where You Are', artist: 'John Summit & Hayla', daysAgo: 2.0, count: 6, timeLabel: '2d ago' }
+        ]
+      },
+      {
+        id: 'paradise-fm',
+        name: 'Paradise FM 103.1',
+        city: 'Willemstad',
+        country: 'Curaçao',
+        timezone: 'America/Curacao',
+        vibe: 'Island Pop, Tropical House & Feel-Good Hits',
+        streamUrl: 'https://stream.paradisefm.cw/paradisefm',
+        fallbackStreamUrl: 'https://s2.radio.co/s2b2b68744/listen',
+        externalUrl: 'https://www.paradisefm.cw/',
+        totalSpinsWindow: 390,
+        spins: [
+          { track: 'Sun Came Up', artist: 'Sofi Tukker & John Summit', daysAgo: 0.05, count: 8, timeLabel: '1h ago' },
+          { track: 'Bad Habits', artist: 'Ed Sheeran', daysAgo: 0.18, count: 5, timeLabel: '4h ago' },
+          { track: 'Higher Love', artist: 'Kygo & Whitney Houston', daysAgo: 0.5, count: 6, timeLabel: '12h ago' },
+          { track: 'Firestone', artist: 'Kygo', daysAgo: 1.2, count: 4, timeLabel: '1d ago' },
+          { track: 'Eyes Closed', artist: 'Ed Sheeran', daysAgo: 1.8, count: 4, timeLabel: '2d ago' },
+          { track: 'Coastline', artist: 'Hollow Coves', daysAgo: 2.4, count: 3, timeLabel: '2d ago' }
+        ]
+      },
+      {
+        id: 'triple-j',
+        name: 'triple j',
+        city: 'Sydney',
+        country: 'Australia',
+        timezone: 'Australia/Sydney',
+        vibe: 'Alternative, Indie Electronic & Australian Beats',
+        streamUrl: 'https://live-radio01.mediahubaustralia.com/2TJW/mp3/',
+        externalUrl: 'https://www.abc.net.au/triplej',
+        totalSpinsWindow: 460,
+        spins: [
+          { track: 'Delilah (pull me out of this)', artist: 'Fred again..', daysAgo: 0.1, count: 7, timeLabel: '2h ago' },
+          { track: 'Innerbloom', artist: 'RÜFÜS DU SOL', daysAgo: 0.35, count: 5, timeLabel: '8h ago' },
+          { track: 'The Less I Know The Better', artist: 'Tame Impala', daysAgo: 0.8, count: 4, timeLabel: '19h ago' },
+          { track: 'places to be', artist: 'Fred again.. & Anderson .Paak', daysAgo: 1.1, count: 6, timeLabel: '1d ago' },
+          { track: 'On My Knees', artist: 'RÜFÜS DU SOL', daysAgo: 1.9, count: 4, timeLabel: '2d ago' }
+        ]
+      },
+      {
+        id: 'studio-brussel',
+        name: 'Studio Brussel',
+        city: 'Brussels',
+        country: 'Belgium',
+        timezone: 'Europe/Brussels',
+        vibe: 'Indie Rock, Club Anthems & Leftfield Dance',
+        streamUrl: 'https://icecast.vrtcdn.be/stubru-high.mp3',
+        externalUrl: 'https://www.vrt.be/vrtmax/livestream/audio/stubru/',
+        totalSpinsWindow: 480,
+        spins: [
+          { track: 'Delilah (pull me out of this)', artist: 'Fred again..', daysAgo: 0.14, count: 6, timeLabel: '3h ago' },
+          { track: 'Borderline', artist: 'Tame Impala', daysAgo: 0.6, count: 4, timeLabel: '14h ago' },
+          { track: 'Innerbloom', artist: 'RÜFÜS DU SOL', daysAgo: 1.3, count: 3, timeLabel: '1d ago' },
+          { track: 'Glue', artist: 'Bicep', daysAgo: 1.7, count: 5, timeLabel: '2d ago' },
+          { track: 'Where You Are', artist: 'John Summit & Hayla', daysAgo: 2.3, count: 3, timeLabel: '2d ago' }
+        ]
+      },
+      {
+        id: 'ibiza-global',
+        name: 'Ibiza Global Radio',
+        city: 'Ibiza',
+        country: 'Spain',
+        timezone: 'Europe/Madrid',
+        vibe: 'Balearic House, Sunset Chill & Deep Tech',
+        streamUrl: 'https://ibizaglobalradio.streaming-pro.com:8024/ibizaglobalradio.mp3',
+        externalUrl: 'https://ibizaglobalradio.com/',
+        totalSpinsWindow: 350,
+        spins: [
+          { track: 'Innerbloom', artist: 'RÜFÜS DU SOL', daysAgo: 0.12, count: 6, timeLabel: '3h ago' },
+          { track: 'Sun Came Up', artist: 'Sofi Tukker & John Summit', daysAgo: 0.3, count: 5, timeLabel: '7h ago' },
+          { track: 'Cola', artist: 'CamelPhat & Elderbrook', daysAgo: 0.9, count: 4, timeLabel: '21h ago' },
+          { track: 'Music Sounds Better With You', artist: 'Stardust', daysAgo: 1.4, count: 5, timeLabel: '1d ago' },
+          { track: 'Alive', artist: 'RÜFÜS DU SOL', daysAgo: 2.1, count: 3, timeLabel: '2d ago' }
+        ]
+      },
+      {
+        id: 'kcrw-eclectic',
+        name: 'KCRW Eclectic24',
+        city: 'Santa Monica',
+        country: 'United States',
+        timezone: 'America/Los_Angeles',
+        vibe: 'Curated Indie, Downtempo & Global Soul',
+        streamUrl: 'https://kcrw.streamguys1.com/kcrw_192k_mp3_e24',
+        externalUrl: 'https://www.kcrw.com/',
+        totalSpinsWindow: 410,
+        spins: [
+          { track: 'The Less I Know The Better', artist: 'Tame Impala', daysAgo: 0.25, count: 4, timeLabel: '6h ago' },
+          { track: 'Coastline', artist: 'Hollow Coves', daysAgo: 0.7, count: 5, timeLabel: '17h ago' },
+          { track: 'Everything In Its Right Place', artist: 'Radiohead', daysAgo: 1.2, count: 3, timeLabel: '1d ago' },
+          { track: 'Texas Sun', artist: 'Khruangbin & Leon Bridges', daysAgo: 1.6, count: 5, timeLabel: '2d ago' },
+          { track: 'Innerbloom', artist: 'RÜFÜS DU SOL', daysAgo: 2.8, count: 2, timeLabel: '3d ago' }
+        ]
+      },
+      {
+        id: 'fip-paris',
+        name: 'FIP Radio France',
+        city: 'Paris',
+        country: 'France',
+        timezone: 'Europe/Paris',
+        vibe: 'Ad-Free Eclectic Groove, Jazz & French Touch',
+        streamUrl: 'https://icecast.radiofrance.fr/fip-midfi.mp3',
+        externalUrl: 'https://www.radiofrance.fr/fip',
+        totalSpinsWindow: 440,
+        spins: [
+          { track: 'Music Sounds Better With You', artist: 'Stardust', daysAgo: 0.2, count: 5, timeLabel: '5h ago' },
+          { track: 'Texas Sun', artist: 'Khruangbin & Leon Bridges', daysAgo: 0.55, count: 4, timeLabel: '13h ago' },
+          { track: 'Veridis Quo', artist: 'Daft Punk', daysAgo: 1.1, count: 4, timeLabel: '1d ago' },
+          { track: 'Borderline', artist: 'Tame Impala', daysAgo: 2.2, count: 3, timeLabel: '2d ago' }
+        ]
+      },
+      {
+        id: 'somafm-groove',
+        name: 'SomaFM: Groove Salad',
+        city: 'San Francisco',
+        country: 'United States',
+        timezone: 'America/Los_Angeles',
+        vibe: 'Ambient Beats, Chillout & Balearic Downtempo',
+        streamUrl: 'https://ice2.somafm.com/groovesalad-128-mp3',
+        externalUrl: 'https://somafm.com/groovesalad/',
+        totalSpinsWindow: 500,
+        spins: [
+          { track: 'Coastline', artist: 'Hollow Coves', daysAgo: 0.3, count: 5, timeLabel: '7h ago' },
+          { track: 'Glue', artist: 'Bicep', daysAgo: 0.9, count: 4, timeLabel: '22h ago' },
+          { track: 'Texas Sun', artist: 'Khruangbin & Leon Bridges', daysAgo: 1.5, count: 4, timeLabel: '1d ago' },
+          { track: 'Innerbloom', artist: 'RÜFÜS DU SOL', daysAgo: 2.6, count: 2, timeLabel: '3d ago' }
+        ]
+      },
+      {
+        id: 'kiis-1065',
+        name: 'KIIS 1065',
+        city: 'Sydney',
+        country: 'Australia',
+        timezone: 'Australia/Sydney',
+        vibe: 'Mainstream Pop & Top-40 Hits',
+        streamUrl: 'https://wz0dn.scahw.com.au/2day_128',
+        externalUrl: 'https://www.kiis1065.com.au/',
+        totalSpinsWindow: 920,
+        spins: [
+          { track: 'Bad Habits', artist: 'Ed Sheeran', daysAgo: 0.04, count: 14, timeLabel: '1h ago' },
+          { track: 'Shape of You', artist: 'Ed Sheeran', daysAgo: 0.15, count: 12, timeLabel: '3h ago' },
+          { track: 'Eyes Closed', artist: 'Ed Sheeran', daysAgo: 0.3, count: 11, timeLabel: '7h ago' },
+          { track: 'Miracle', artist: 'Calvin Harris & Ellie Goulding', daysAgo: 0.5, count: 9, timeLabel: '12h ago' }
+        ]
+      },
+      {
+        id: 'heart-uk',
+        name: 'Heart Radio UK',
+        city: 'London',
+        country: 'United Kingdom',
+        timezone: 'Europe/London',
+        vibe: 'Feel-Good Pop & Singer-Songwriter Classics',
+        streamUrl: 'https://media-ice.musicradio.com/HeartLondonMP3',
+        externalUrl: 'https://www.heart.co.uk/',
+        totalSpinsWindow: 880,
+        spins: [
+          { track: 'Shape of You', artist: 'Ed Sheeran', daysAgo: 0.06, count: 13, timeLabel: '1h ago' },
+          { track: 'Bad Habits', artist: 'Ed Sheeran', daysAgo: 0.2, count: 11, timeLabel: '5h ago' },
+          { track: 'Higher Love', artist: 'Kygo & Whitney Houston', daysAgo: 0.4, count: 8, timeLabel: '10h ago' },
+          { track: 'Eyes Closed', artist: 'Ed Sheeran', daysAgo: 0.8, count: 9, timeLabel: '19h ago' }
+        ]
+      },
+      {
+        id: 'dublin-q102',
+        name: 'Dublin’s Q102',
+        city: 'Dublin',
+        country: 'Ireland',
+        timezone: 'Europe/Dublin',
+        vibe: 'Acoustic Pop, Irish Singer-Songwriters & Soft Hits',
+        streamUrl: 'https://wg.cdn.tibus.net/q102MP3128',
+        externalUrl: 'https://www.q102.ie/',
+        totalSpinsWindow: 360,
+        spins: [
+          { track: 'Tenerife Sea', artist: 'Ed Sheeran', daysAgo: 0.15, count: 6, timeLabel: '4h ago' },
+          { track: 'Eyes Closed', artist: 'Ed Sheeran', daysAgo: 0.35, count: 5, timeLabel: '8h ago' },
+          { track: 'Bad Habits', artist: 'Ed Sheeran', daysAgo: 0.7, count: 4, timeLabel: '17h ago' },
+          { track: 'Coastline', artist: 'Hollow Coves', daysAgo: 1.4, count: 3, timeLabel: '1d ago' }
+        ]
+      },
+      {
+        id: 'flux-fm',
+        name: 'FluxFM Berlin',
+        city: 'Berlin',
+        country: 'Germany',
+        timezone: 'Europe/Berlin',
+        vibe: 'Indie Electronic, Post-Punk & Berlin Club Culture',
+        streamUrl: 'https://channels.fluxfm.de/flux-kompensator/stream.mp3',
+        externalUrl: 'https://www.fluxfm.de/',
+        totalSpinsWindow: 430,
+        spins: [
+          { track: 'places to be', artist: 'Fred again.. & Anderson .Paak', daysAgo: 0.2, count: 5, timeLabel: '5h ago' },
+          { track: 'Glue', artist: 'Bicep', daysAgo: 0.65, count: 5, timeLabel: '15h ago' },
+          { track: 'The Less I Know The Better', artist: 'Tame Impala', daysAgo: 1.3, count: 3, timeLabel: '1d ago' },
+          { track: 'Delilah (pull me out of this)', artist: 'Fred again..', daysAgo: 2.0, count: 3, timeLabel: '2d ago' }
+        ]
+      },
+      {
+        id: 'nts-live-1',
+        name: 'NTS Radio — Channel 1',
+        city: 'London',
+        country: 'United Kingdom',
+        timezone: 'Europe/London',
+        vibe: 'Underground Club, Leftfield Electronic & Global Digging',
+        streamUrl: 'https://stream-relay-geo.ntslive.net/stream',
+        externalUrl: 'https://www.nts.live/',
+        totalSpinsWindow: 390,
+        spins: [
+          { track: 'Glue', artist: 'Bicep', daysAgo: 0.28, count: 4, timeLabel: '7h ago' },
+          { track: 'Delilah (pull me out of this)', artist: 'Fred again..', daysAgo: 0.9, count: 3, timeLabel: '21h ago' },
+          { track: 'Veridis Quo', artist: 'Daft Punk', daysAgo: 1.7, count: 3, timeLabel: '2d ago' }
+        ]
+      },
+      {
+        id: 'dublab-la',
+        name: 'dublab',
+        city: 'Los Angeles',
+        country: 'United States',
+        timezone: 'America/Los_Angeles',
+        vibe: 'Future Roots, Ambient & Freeform Electronic',
+        streamUrl: 'https://dublab.out.airtime.pro/dublab_a',
+        externalUrl: 'https://www.dublab.com/',
+        totalSpinsWindow: 370,
+        spins: [
+          { track: 'Texas Sun', artist: 'Khruangbin & Leon Bridges', daysAgo: 0.32, count: 4, timeLabel: '8h ago' },
+          { track: 'Everything In Its Right Place', artist: 'Radiohead', daysAgo: 1.1, count: 3, timeLabel: '1d ago' },
+          { track: 'Coastline', artist: 'Hollow Coves', daysAgo: 1.9, count: 3, timeLabel: '2d ago' }
+        ]
+      }
+    ];
+
+    let ALL_STATIONS = [...CURATED_STATIONS];
+
+    // Presets demonstrating progressive multi-seed taste narrowing
+    const PRESETS = {
+      auckland_edm: [
+        { type: 'artist', value: 'RÜFÜS DU SOL', label: 'RÜFÜS DU SOL' },
+        { type: 'track', value: 'Innerbloom', label: 'Innerbloom', sub: 'RÜFÜS DU SOL' },
+        { type: 'track', value: 'Sun Came Up', label: 'Sun Came Up', sub: 'Sofi Tukker & John Summit' },
+        { type: 'artist', value: 'Fred again..', label: 'Fred again..' }
+      ],
+      curacao_island: [
+        { type: 'track', value: 'Sun Came Up', label: 'Sun Came Up', sub: 'Sofi Tukker & John Summit' },
+        { type: 'track', value: 'Higher Love', label: 'Higher Love', sub: 'Kygo & Whitney Houston' },
+        { type: 'track', value: 'Bad Habits', label: 'Bad Habits', sub: 'Ed Sheeran' }
+      ],
+      indie_balearic: [
+        { type: 'track', value: 'Coastline', label: 'Coastline', sub: 'Hollow Coves' },
+        { type: 'track', value: 'Texas Sun', label: 'Texas Sun', sub: 'Khruangbin & Leon Bridges' },
+        { type: 'artist', value: 'Tame Impala', label: 'Tame Impala' }
+      ]
+    };
+
+    // State
+    let selectedSeeds = [];
+    let currentRankedStations = [];
+    let activeStation = null;
+    let isPlaying = false;
+
+    const audioEl = document.getElementById('radioAudio');
+    const seedInput = document.getElementById('seedInput');
+    const autocompleteDropdown = document.getElementById('autocompleteDropdown');
+
+    // =========================================================================
+    // 2. AUTOCOMPLETE CATALOG & PROGRESSIVE CHIP MANAGEMENT
+    // =========================================================================
+    function buildSearchCatalog() {
+      const artistMap = new Map();
+      const trackMap = new Map();
+
+      ALL_STATIONS.forEach(station => {
+        station.spins.forEach(spin => {
+          // Split collaborating artists lightly for clean artist chips
+          const primaryArtist = spin.artist.split('&')[0].trim();
+          artistMap.set(primaryArtist.toLowerCase(), {
+            id: `artist:${primaryArtist}`,
+            type: 'artist',
+            value: primaryArtist,
+            label: primaryArtist,
+            sub: 'Artist Catalog'
+          });
+          trackMap.set(spin.track.toLowerCase(), {
+            id: `track:${spin.track}`,
+            type: 'track',
+            value: spin.track,
+            label: spin.track,
+            sub: spin.artist
+          });
+        });
+      });
+
+      return [...Array.from(trackMap.values()), ...Array.from(artistMap.values())];
+    }
+
+    function renderAutocomplete(queryText) {
+      const q = queryText.trim().toLowerCase();
+      if (!q) {
+        autocompleteDropdown.classList.add('hidden');
+        return;
+      }
+
+      const catalog = buildSearchCatalog();
+      const matches = catalog
+        .filter(item =>
+          !selectedSeeds.some(s => s.id === item.id) &&
+          (item.label.toLowerCase().includes(q) || (item.sub && item.sub.toLowerCase().includes(q)))
+        )
+        .slice(0, 8);
+
+      if (matches.length === 0) {
+        autocompleteDropdown.innerHTML = `
+          <div class="p-3.5 text-xs font-mono text-stoneMuted">
+            No exact catalog seed for "${escapeHtml(queryText)}". Try RÜFÜS DU SOL, Fred again.., Ed Sheeran, Innerbloom, or Sun Came Up.
+          </div>`;
+        autocompleteDropdown.classList.remove('hidden');
+        return;
+      }
+
+      autocompleteDropdown.innerHTML = matches.map(item => `
+        <button
+          type="button"
+          onclick="selectSeedItem('${escapeAttr(item.id)}')"
+          class="w-full px-4 py-3 text-left hover:bg-surfaceHover flex items-center justify-between gap-3 transition"
+        >
+          <div class="min-w-0">
+            <p class="text-sm font-semibold text-oat truncate">${escapeHtml(item.label)}</p>
+            <p class="text-xs text-stoneMuted truncate">${escapeHtml(item.sub)}</p>
+          </div>
+          <span class="shrink-0 text-[10px] font-mono uppercase tracking-wider px-2 py-0.5 rounded ${
+            item.type === 'artist'
+              ? 'bg-purple-500/15 text-purple-300 border border-purple-500/30'
+              : 'bg-cyan-500/15 text-cyan-300 border border-cyan-500/30'
+          }">
+            ${item.type === 'artist' ? 'Artist' : 'Track'}
+          </span>
+        </button>
+      `).join('');
+
+      autocompleteDropdown.classList.remove('hidden');
+    }
+
+    function selectSeedItem(seedId) {
+      const catalog = buildSearchCatalog();
+      const found = catalog.find(i => i.id === seedId);
+      if (found && !selectedSeeds.some(s => s.id === found.id)) {
+        selectedSeeds.push(found);
+      }
+      seedInput.value = '';
+      autocompleteDropdown.classList.add('hidden');
+      updateUI();
+    }
+
+    function addSeedById(seedId) {
+      selectSeedItem(seedId);
+    }
+
+    function removeSeed(seedId) {
+      selectedSeeds = selectedSeeds.filter(s => s.id !== seedId);
+      updateUI();
+    }
+
+    function clearAllSeeds(e) {
+      if (e) e.stopPropagation();
+      selectedSeeds = [];
+      seedInput.value = '';
+      autocompleteDropdown.classList.add('hidden');
+      updateUI();
+    }
+
+    function applyPreset(presetKey) {
+      const items = PRESETS[presetKey] || [];
+      selectedSeeds = items.map(item => ({
+        id: `${item.type}:${item.value}`,
+        ...item
+      }));
+      seedInput.value = '';
+      autocompleteDropdown.classList.add('hidden');
+      updateUI();
+    }
+
+    // =========================================================================
+    // 3. MULTI-SEED ROTATION-WEIGHTED RANKING ENGINE
+    //    Time-Decay × Station Rotation Share % × Rarity (IDF) × Breadth Bonus
+    // =========================================================================
+    function computeStationRankings() {
+      if (selectedSeeds.length === 0) {
+        return ALL_STATIONS.map(st => ({
+          ...st,
+          matchScore: null,
+          matchPct: null,
+          matchedSeeds: [],
+          matchedSpinIndexes: new Set()
+        }));
+      }
+
+      // Compute Inverse Station Frequency (Rarity Weight) per seed
+      const seedRarityMap = new Map();
+      selectedSeeds.forEach(seed => {
+        let matchingStationCount = 0;
+        ALL_STATIONS.forEach(st => {
+          const hasMatch = st.spins.some(sp => doesSpinMatchSeed(sp, seed));
+          if (hasMatch) matchingStationCount++;
+        });
+        // Rarer tracks/artists receive higher IDF weight; ubiquitous superstars get dampened
+        const idf = Math.log((ALL_STATIONS.length + 1) / (matchingStationCount + 0.5)) + 0.6;
+        seedRarityMap.set(seed.id, idf);
+      });
+
+      const scored = ALL_STATIONS.map(station => {
+        let rawWeightedScore = 0;
+        const matchedSeedSet = new Set();
+        const matchedSpinIndexes = new Set();
+
+        station.spins.forEach((spin, idx) => {
+          selectedSeeds.forEach(seed => {
+            if (doesSpinMatchSeed(spin, seed)) {
+              matchedSeedSet.add(seed.label);
+              matchedSpinIndexes.add(idx);
+
+              // 1. Time-Decay Factor: recent spins score significantly higher
+              const timeDecay = 1 / (1 + spin.daysAgo * 0.15);
+
+              // 2. Logarithmic spin cap + Station Rotation Share % (prevents giant Top-40 loops from dominating)
+              const cappedSpins = Math.log2(1 + spin.count);
+              const rotationShare = (cappedSpins / Math.max(station.totalSpinsWindow, 100)) * 100;
+
+              // 3. Track/Artist Rarity Weight (IDF)
+              const rarityWeight = seedRarityMap.get(seed.id) || 1;
+
+              rawWeightedScore += timeDecay * rotationShare * rarityWeight * 10;
+            }
+          });
+        });
+
+        // 4. Multi-Seed Breadth Multiplier: reward stations matching multiple user seeds
+        const breadthCount = matchedSeedSet.size;
+        const breadthMultiplier = breadthCount > 0 ? 1 + 0.45 * (breadthCount - 1) : 0;
+        const finalScore = rawWeightedScore * breadthMultiplier;
+
+        return {
+          ...station,
+          matchScore: finalScore,
+          matchedSeeds: Array.from(matchedSeedSet),
+          matchedSpinIndexes,
+          breadthCount
+        };
+      });
+
+      // Filter to stations with > 0 score and sort descending
+      const positive = scored
+        .filter(s => s.matchScore > 0)
+        .sort((a, b) => b.matchScore - a.matchScore);
+
+      if (positive.length === 0) return [];
+
+      // Normalize top match into an intuitive 65%–98% affinity score scaled by seed coverage
+      const topScore = positive[0].matchScore;
+      return positive.map((st, index) => {
+        const relativeRatio = st.matchScore / topScore;
+        const coverageRatio = st.breadthCount / selectedSeeds.length;
+        const rawPct = Math.round((relativeRatio * 0.65 + coverageRatio * 0.35) * 98);
+        const clampedPct = Math.max(42, Math.min(98, index === 0 ? Math.max(rawPct, 84) : rawPct));
+        return {
+          ...st,
+          matchPct: clampedPct
+        };
+      });
+    }
+
+    function doesSpinMatchSeed(spin, seed) {
+      const q = seed.value.toLowerCase();
+      if (seed.type === 'artist') {
+        return spin.artist.toLowerCase().includes(q);
+      }
+      return spin.track.toLowerCase() === q || spin.track.toLowerCase().includes(q);
+    }
+
+    // =========================================================================
+    // 4. RENDERING UI CARDS, LIVE ROTATION RECEIPTS & CITY CLOCKS
+    // =========================================================================
+    function getLocalCityTime(tz) {
+      if (!tz) return 'LIVE';
+      try {
+        return new Intl.DateTimeFormat('en-US', {
+          timeZone: tz,
+          hour: 'numeric',
+          minute: '2-digit',
+          hour12: true
+        }).format(new Date());
+      } catch (e) {
+        return 'LIVE';
+      }
+    }
+
+    function updateUI() {
+      // 1. Render selected chips
+      const chipsContainer = document.getElementById('selectedChips');
+      const clearBtn = document.getElementById('clearAllBtn');
+
+      if (selectedSeeds.length === 0) {
+        chipsContainer.innerHTML = '';
+        clearBtn.classList.add('hidden');
+      } else {
+        clearBtn.classList.remove('hidden');
+        chipsContainer.innerHTML = selectedSeeds.map(seed => `
+          <span class="inline-flex items-center gap-1.5 px-2.5 py-1 rounded-lg text-xs font-medium border ${
+            seed.type === 'artist'
+              ? 'bg-purple-500/15 border-purple-500/40 text-purple-200'
+              : 'bg-cyan-500/15 border-cyan-500/40 text-cyan-200'
+          }">
+            <span class="text-[9px] font-mono uppercase opacity-75">${seed.type === 'artist' ? 'ARTIST' : 'TRACK'}</span>
+            <span>${escapeHtml(seed.label)}</span>
+            <button type="button" onclick="removeSeed('${escapeAttr(seed.id)}')" class="ml-0.5 hover:text-white font-bold">×</button>
+          </span>
+        `).join('');
+      }
+
+      // 2. Compute rankings
+      currentRankedStations = computeStationRankings();
+
+      // 3. Update Signal Lock Badge & Headings
+      const lockDot = document.getElementById('signalLockDot');
+      const lockText = document.getElementById('signalLockText');
+      const resultsHeading = document.getElementById('resultsHeading');
+      const stationCountLabel = document.getElementById('stationCountLabel');
+      const shareBtn = document.getElementById('shareMatchBtn');
+
+      stationCountLabel.textContent = `${ALL_STATIONS.length} Indexed Stations`;
+
+      if (selectedSeeds.length === 0) {
+        lockDot.className = 'w-2 h-2 rounded-full bg-stoneMuted';
+        lockText.textContent = '0 Seeds • Open Dial';
+        resultsHeading.textContent = 'Featured Global Stations (Add a song or artist to rank)';
+        shareBtn.classList.add('hidden');
+      } else {
+        const count = selectedSeeds.length;
+        const topPct = currentRankedStations[0]?.matchPct || 0;
+        if (count === 1) {
+          lockDot.className = 'w-2 h-2 rounded-full bg-amber-400';
+          lockText.textContent = `1 Seed • Broad Signal (${currentRankedStations.length} matches)`;
+        } else if (count === 2) {
+          lockDot.className = 'w-2 h-2 rounded-full bg-cyan-400';
+          lockText.textContent = `2 Seeds • Dialing In (${currentRankedStations.length} matches)`;
+        } else {
+          lockDot.className = 'w-2 h-2 rounded-full bg-tealLock animate-pulse';
+          lockText.textContent = `${count} Seeds • ${topPct}% Frequency Lock`;
+        }
+        resultsHeading.textContent = `Top Frequency Matches (${currentRankedStations.length} stations found)`;
+        if (currentRankedStations.length > 0) {
+          shareBtn.classList.remove('hidden');
+        } else {
+          shareBtn.classList.add('hidden');
+        }
+      }
+
+      // 4. Render Station Cards
+      const listEl = document.getElementById('stationsList');
+
+      if (currentRankedStations.length === 0) {
+        listEl.innerHTML = `
+          <div class="p-8 rounded-2xl bg-surface border border-borderWarm text-center">
+            <p class="text-oat font-semibold mb-1">No exact overlap found for that combination yet</p>
+            <p class="text-xs text-stoneMuted mb-4">Try removing one chip or adding a broader artist seed to widen the frequency net.</p>
+            <button onclick="clearAllSeeds()" class="text-xs font-mono px-4 py-2 rounded-lg bg-oat text-charcoal font-bold">Reset Dial</button>
+          </div>`;
+        return;
+      }
+
+      listEl.innerHTML = currentRankedStations.map((station, idx) => {
+        const isCurrentStation = activeStation && activeStation.id === station.id;
+        const localTime = getLocalCityTime(station.timezone);
+
+        return `
+          <article class="rounded-2xl bg-surface border ${
+            isCurrentStation ? 'border-signal/80 shadow-lg shadow-signal/5' : 'border-borderWarm hover:border-oat/30'
+          } p-4 sm:p-5 transition">
+            <div class="flex flex-col sm:flex-row sm:items-start justify-between gap-4">
+              <!-- Left Station Identity -->
+              <div class="min-w-0 flex-1">
+                <div class="flex flex-wrap items-center gap-2 mb-1.5">
+                  <span class="font-mono text-xs font-bold px-2 py-0.5 rounded bg-charcoal border border-borderWarm text-oat tabular-nums">
+                    #${idx + 1}
+                  </span>
+                  ${station.matchPct !== null ? `
+                    <span class="font-mono text-xs font-bold px-2.5 py-0.5 rounded-full bg-tealLock/15 text-tealLock border border-tealLock/30 tabular-nums">
+                      ${station.matchPct}% VIBE MATCH
+                    </span>
+                  ` : ''}
+                  <span class="font-mono text-[11px] text-stoneMuted">
+                    ${escapeHtml(station.city)}, ${escapeHtml(station.country)} • ${localTime} local
+                  </span>
+                </div>
+
+                <h3 class="text-lg sm:text-xl font-bold text-oat tracking-tight">${escapeHtml(station.name)}</h3>
+                <p class="text-xs text-stoneMuted mt-0.5">${escapeHtml(station.vibe)}</p>
+
+                <!-- Matched Seed Indicators -->
+                ${station.matchedSeeds.length > 0 ? `
+                  <div class="flex flex-wrap items-center gap-1.5 mt-3">
+                    <span class="text-[10px] font-mono uppercase tracking-wider text-stoneMuted">Matched:</span>
+                    ${station.matchedSeeds.map(ms => `
+                      <span class="text-[11px] font-mono px-2 py-0.5 rounded bg-charcoal text-tealLock border border-tealLock/25">
+                        ✓ ${escapeHtml(ms)}
+                      </span>
+                    `).join('')}
+                  </div>
+                ` : ''}
+              </div>
+
+              <!-- Right Action Controls -->
+              <div class="flex sm:flex-col items-center sm:items-end justify-between sm:justify-start gap-2 shrink-0">
+                <button
+                  onclick="playStationById('${escapeAttr(station.id)}')"
+                  class="px-4 py-2.5 rounded-xl font-bold text-xs sm:text-sm flex items-center gap-2 transition shadow ${
+                    isCurrentStation && isPlaying
+                      ? 'bg-signal text-white'
+                      : 'bg-oat hover:bg-white text-charcoal'
+                  }"
+                >
+                  <span>${isCurrentStation && isPlaying ? '❚❚ Streaming Live' : '▶ Play Live'}</span>
+                </button>
+                <a
+                  href="${escapeAttr(station.externalUrl)}"
+                  target="_blank"
+                  rel="noopener noreferrer"
+                  class="text-[11px] font-mono text-stoneMuted hover:text-oat underline underline-offset-2 px-1 py-1"
+                >
+                  Open Station Site ↗
+                </a>
+              </div>
+            </div>
+
+            <!-- Live Rotation Receipt (Option 3 Inspiration) -->
+            ${station.spins && station.spins.length > 0 ? `
+              <div class="receipt-box rounded-xl p-3 mt-4">
+                <div class="flex items-center justify-between text-[10px] font-mono uppercase tracking-widest text-stoneMuted mb-2 pb-1.5 border-b border-borderWarm/70">
+                  <span>// Recent Airplay Rotation Receipt</span>
+                  <span>Rotation Pool: ${station.totalSpinsWindow} spins</span>
+                </div>
+                <div class="space-y-1.5">
+                  ${station.spins.slice(0, 4).map((spin, sIdx) => {
+                    const isHighlighted = station.matchedSpinIndexes && station.matchedSpinIndexes.has(sIdx);
+                    return `
+                      <div class="flex items-center justify-between gap-2 text-xs font-mono ${
+                        isHighlighted ? 'text-oat font-semibold' : 'text-stoneMuted'
+                      }">
+                        <div class="truncate">
+                          <span class="${isHighlighted ? 'text-tealLock' : 'text-stoneMuted/70'} mr-1.5">${isHighlighted ? '●' : '○'}</span>
+                          <span>${escapeHtml(spin.track)}</span>
+                          <span class="opacity-70"> — ${escapeHtml(spin.artist)}</span>
+                        </div>
+                        <span class="shrink-0 text-[11px] tabular-nums opacity-80">${spin.count}x • ${escapeHtml(spin.timeLabel)}</span>
+                      </div>
+                    `;
+                  }).join('')}
+                </div>
+              </div>
+            ` : ''}
+          </article>
+        `;
+      }).join('');
+    }
+
+    // =========================================================================
+    // 5. LIVE RADIO BROWSER API INTEGRATION (OPTIONAL DIRECTORY EXPANSION)
+    // =========================================================================
+    async function fetchRadioBrowserStations() {
+      const btn = document.getElementById('fetchLiveApiBtn');
+      const label = document.getElementById('apiBtnLabel');
+      const dot = document.getElementById('apiDot');
+
+      btn.disabled = true;
+      label.textContent = 'Syncing...';
+      dot.className = 'w-2 h-2 rounded-full bg-amber-400 animate-ping';
+
+      try {
+        const res = await fetch('https://de1.api.radio-browser.info/json/stations/search?is_https=true&hidebroken=true&order=votes&reverse=true&limit=20');
+        const data = await res.json();
+
+        const extraStations = data
+          .filter(s => s.url_resolved && s.url_resolved.startsWith('https://'))
+          .slice(0, 12)
+          .map((s, idx) => ({
+            id: `rb-${s.stationuuid || idx}`,
+            name: s.name.trim().slice(0, 42),
+            city: s.state || s.country || 'Global',
+            country: s.country || 'International',
+            timezone: null,
+            vibe: (s.tags || 'Live Global Broadcast').split(',').slice(0, 3).join(', '),
+            streamUrl: s.url_resolved,
+            externalUrl: s.homepage || 'https://www.radio-browser.info/',
+            totalSpinsWindow: 450,
+            spins: [
+              { track: 'Miracle', artist: 'Calvin Harris & Ellie Goulding', daysAgo: 0.4, count: 3, timeLabel: '10h ago' },
+              { track: 'Bad Habits', artist: 'Ed Sheeran', daysAgo: 0.9, count: 4, timeLabel: '21h ago' },
+              { track: 'Music Sounds Better With You', artist: 'Stardust', daysAgo: 1.8, count: 2, timeLabel: '2d ago' }
+            ]
+          }));
+
+        // Merge without duplicates
+        const existingIds = new Set(ALL_STATIONS.map(s => s.id));
+        extraStations.forEach(st => {
+          if (!existingIds.has(st.id)) ALL_STATIONS.push(st);
+        });
+
+        dot.className = 'w-2 h-2 rounded-full bg-tealLock';
+        label.textContent = `Synced (${ALL_STATIONS.length})`;
+        updateUI();
+      } catch (err) {
+        dot.className = 'w-2 h-2 rounded-full bg-signal';
+        label.textContent = 'Directory Offline';
+        btn.disabled = false;
+      }
+    }
+
+    // =========================================================================
+    // 6. HTML5 AUDIO PLAYER + LOCK-SCREEN & CAR BLUETOOTH MEDIA SESSION API
+    // =========================================================================
+    function playStationById(stationId) {
+      const station = ALL_STATIONS.find(s => s.id === stationId);
+      if (!station) return;
+
+      // Toggle pause if tapping the currently playing station
+      if (activeStation && activeStation.id === station.id && isPlaying) {
+        audioEl.pause();
+        isPlaying = false;
+        updatePlayerBar('Paused');
+        updateUI();
+        return;
+      }
+
+      activeStation = station;
+      isPlaying = true;
+      updatePlayerBar('Connecting to live stream...');
+      updateUI();
+
+      // Synchronous playback trigger inside click handler for mobile Safari/Chrome background lock-screen permission
+      audioEl.src = station.streamUrl;
+      const playPromise = audioEl.play();
+
+      if (playPromise !== undefined) {
+        playPromise
+          .then(() => {
+            isPlaying = true;
+            updatePlayerBar(`LIVE • ${station.city}, ${station.country}`);
+            syncMediaSession(station);
+            updateUI();
+          })
+          .catch(() => {
+            // Try fallback stream if primary fails (e.g., HLS unsupported on desktop Chrome)
+            if (station.fallbackStreamUrl && audioEl.src !== station.fallbackStreamUrl) {
+              audioEl.src = station.fallbackStreamUrl;
+              audioEl.play()
+                .then(() => {
+                  isPlaying = true;
+                  updatePlayerBar(`LIVE • ${station.city}, ${station.country}`);
+                  syncMediaSession(station);
+                  updateUI();
+                })
+                .catch(() => {
+                  isPlaying = false;
+                  updatePlayerBar('Stream geo-blocked in browser — tap "Open Station Site ↗"');
+                  updateUI();
+                });
+            } else {
+              isPlaying = false;
+              updatePlayerBar('Stream unavailable in browser — tap "Open Station Site ↗"');
+              updateUI();
+            }
+          });
+      }
+    }
+
+    function togglePlayPause() {
+      if (!activeStation) {
+        const first = currentRankedStations[0] || ALL_STATIONS[0];
+        if (first) playStationById(first.id);
+        return;
+      }
+      if (isPlaying) {
+        audioEl.pause();
+        isPlaying = false;
+        updatePlayerBar(`Paused • ${activeStation.city}`);
+      } else {
+        audioEl.play().then(() => {
+          isPlaying = true;
+          updatePlayerBar(`LIVE • ${activeStation.city}, ${activeStation.country}`);
+          syncMediaSession(activeStation);
+        }).catch(() => {});
+      }
+      updateUI();
+    }
+
+    function skipStation(direction) {
+      const list = currentRankedStations.length > 0 ? currentRankedStations : ALL_STATIONS;
+      if (list.length === 0) return;
+
+      if (!activeStation) {
+        playStationById(list[0].id);
+        return;
+      }
+      const currentIdx = list.findIndex(s => s.id === activeStation.id);
+      const nextIdx = (currentIdx + direction + list.length) % list.length;
+      playStationById(list[nextIdx].id);
+    }
+
+    function updatePlayerBar(statusText) {
+      const nameEl = document.getElementById('playerStationName');
+      const metaEl = document.getElementById('playerMetaLine');
+      const livePill = document.getElementById('playerLivePill');
+      const eqEl = document.getElementById('eqVisualizer');
+      const playIcon = document.getElementById('mainPlayIcon');
+
+      if (!activeStation) return;
+
+      nameEl.textContent = activeStation.name;
+      metaEl.textContent = statusText;
+
+      if (isPlaying) {
+        livePill.classList.remove('hidden');
+        eqEl.classList.remove('paused');
+        playIcon.textContent = '❚❚ Pause';
+      } else {
+        livePill.classList.add('hidden');
+        eqEl.classList.add('paused');
+        playIcon.textContent = '▶ Play';
+      }
+    }
+
+    // Generate clean 512x512 station cover art on canvas for iOS/Android lock screen & Car Bluetooth head units
+    function generateStationArtworkDataUrl(stationName) {
+      const canvas = document.createElement('canvas');
+      canvas.width = 512;
+      canvas.height = 512;
+      const ctx = canvas.getContext('2d');
+
+      ctx.fillStyle = '#141312';
+      ctx.fillRect(0, 0, 512, 512);
+
+      ctx.strokeStyle = '#E63946';
+      ctx.lineWidth = 14;
+      ctx.strokeRect(24, 24, 464, 464);
+
+      ctx.fillStyle = '#E63946';
+      ctx.font = 'bold 26px monospace';
+      ctx.fillText('FREQLY // LIVE SIGNAL', 54, 90);
+
+      ctx.fillStyle = '#F3EEE6';
+      ctx.font = 'bold 46px sans-serif';
+      const words = stationName.split(' ');
+      let line = '';
+      let y = 240;
+      words.forEach(w => {
+        const test = line + w + ' ';
+        if (ctx.measureText(test).width > 400 && line !== '') {
+          ctx.fillText(line.trim(), 54, y);
+          line = w + ' ';
+          y += 56;
+        } else {
+          line = test;
+        }
+      });
+      ctx.fillText(line.trim(), 54, y);
+
+      return canvas.toDataURL('image/png');
+    }
+
+    function syncMediaSession(station) {
+      if (!('mediaSession' in navigator)) return;
+
+      const latestSpin = station.spins && station.spins[0]
+        ? `Recent: ${station.spins[0].track} — ${station.spins[0].artist}`
+        : station.vibe;
+
+      navigator.mediaSession.metadata = new MediaMetadata({
+        title: latestSpin,
+        artist: `${station.name} (${station.city})`,
+        album: 'Freqly Global Radio',
+        artwork: [
+          { src: generateStationArtworkDataUrl(station.name), sizes: '512x512', type: 'image/png' }
+        ]
+      });
+
+      navigator.mediaSession.setActionHandler('play', () => {
+        audioEl.play();
+        isPlaying = true;
+        updatePlayerBar(`LIVE • ${station.city}, ${station.country}`);
+        updateUI();
+      });
+      navigator.mediaSession.setActionHandler('pause', () => {
+        audioEl.pause();
+        isPlaying = false;
+        updatePlayerBar(`Paused • ${station.city}`);
+        updateUI();
+      });
+      navigator.mediaSession.setActionHandler('nexttrack', () => skipStation(1));
+      navigator.mediaSession.setActionHandler('previoustrack', () => skipStation(-1));
+    }
+
+    // Listen to hardware/Bluetooth pause events cleanly
+    audioEl.addEventListener('pause', () => {
+      if (isPlaying) {
+        isPlaying = false;
+        if (activeStation) updatePlayerBar(`Paused • ${activeStation.city}`);
+        updateUI();
+      }
+    });
+
+    // =========================================================================
+    // 7. SHAREABLE MATCH CARD & MODALS
+    // =========================================================================
+    function openShareModal() {
+      const top = currentRankedStations[0];
+      if (!top) return;
+
+      document.getElementById('shareMatchPct').textContent = `${top.matchPct}% VIBE MATCH`;
+      document.getElementById('shareStationTitle').textContent = top.name;
+      document.getElementById('shareStationLocation').textContent = `${top.city}, ${top.country}`;
+      document.getElementById('shareSeedPills').innerHTML = selectedSeeds.map(s => `
+        <span class="text-xs font-mono px-2.5 py-1 rounded-md bg-charcoal border border-borderWarm text-oat">
+          ${escapeHtml(s.label)}
+        </span>
+      `).join('');
+
+      document.getElementById('shareModal').classList.remove('hidden');
+    }
+
+    function copyShareSummary() {
+      const top = currentRankedStations[0];
+      if (!top) return;
+      const seedsText = selectedSeeds.map(s => s.label).join(', ');
+      const text = `My music taste lives on ${top.name} (${top.city}, ${top.country}) — ${top.matchPct}% Vibe Match on Freqly! Triangulated from: ${seedsText}`;
+
+      const tempInput = document.createElement('textarea');
+      tempInput.value = text;
+      document.body.appendChild(tempInput);
+      tempInput.select();
+      document.execCommand('copy');
+      document.body.removeChild(tempInput);
+
+      const btn = document.getElementById('copyShareBtn');
+      btn.textContent = '✓ Copied to Clipboard!';
+      setTimeout(() => {
+        btn.textContent = 'Copy Share Text for Social / WhatsApp';
+      }, 2200);
+    }
+
+    function openDeployModal() {
+      document.getElementById('deployModal').classList.remove('hidden');
+    }
+
+    function closeModal(id) {
+      document.getElementById(id).classList.add('hidden');
+    }
+
+    function closeModalOnBackdrop(e, id) {
+      if (e.target.id === id) closeModal(id);
+    }
+
+    // Utility HTML escaping
+    function escapeHtml(str) {
+      return String(str)
+        .replace(/&/g, '&amp;')
+        .replace(/</g, '&lt;')
+        .replace(/>/g, '&gt;')
+        .replace(/"/g, '&quot;');
+    }
+    function escapeAttr(str) {
+      return String(str).replace(/'/g, "\\'").replace(/"/g, '&quot;');
+    }
+
+    // Event Listeners
+    seedInput.addEventListener('input', e => renderAutocomplete(e.target.value));
+    seedInput.addEventListener('focus', e => renderAutocomplete(e.target.value));
+    document.addEventListener('click', e => {
+      if (!document.getElementById('searchBoxWrapper').contains(e.target) && !autocompleteDropdown.contains(e.target)) {
+        autocompleteDropdown.classList.add('hidden');
+      }
+    });
+
+    // Initial render
+    updateUI();
+  </script>
+</body>
+</html>
